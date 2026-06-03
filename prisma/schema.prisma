@@ -1,0 +1,244 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum PactState {
+  CREATED
+  ACCEPTED
+  SUBMITTED
+  COMPLETED
+  REFUNDED
+  CANCELLED
+  DISPUTED
+  EXPIRED
+}
+
+enum ParticipantRole {
+  INITIATOR
+  EXECUTOR
+  REVIEWER
+  ARBITER
+}
+
+enum SettlementType {
+  RELEASE
+  REFUND
+  MILESTONE_RELEASE
+}
+
+enum SettlementStatus {
+  PENDING
+  CONFIRMED
+  FAILED
+}
+
+enum EscrowStatus {
+  LOCKED
+  RELEASED
+  REFUNDED
+  EXPIRED
+  FAILED
+}
+
+enum DisputeStatus {
+  OPEN
+  RESOLVED
+  CANCELLED
+}
+
+model User {
+  id             String            @id @default(cuid())
+  walletAddress  String            @unique
+  displayName    String?
+  metadataUri    String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  initiatedPacts Pact[]            @relation("PactInitiator")
+  executedPacts  Pact[]            @relation("PactExecutor")
+  participants   PactParticipant[]
+  submissions    Submission[]
+  settlements    Settlement[]
+  disputes       Dispute[]
+
+  @@index([createdAt])
+}
+
+model Pact {
+  id                 String            @id @default(cuid())
+  onChainPactId      BigInt?           @unique
+  contractId         String
+  title              String
+  description        String?
+  metadataUri        String?
+  tokenAddress       String
+  totalAmount        Decimal           @db.Decimal(38, 7)
+  deadline           DateTime
+  state              PactState         @default(CREATED)
+  initiatorId        String
+  executorId         String?
+  initiator          User              @relation("PactInitiator", fields: [initiatorId], references: [id])
+  executor           User?             @relation("PactExecutor", fields: [executorId], references: [id])
+  sourceLedger       Int?
+  sourceTxHash       String?
+  acceptedAt         DateTime?
+  completedAt        DateTime?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  participants       PactParticipant[]
+  milestones         Milestone[]
+  submissions        Submission[]
+  settlements        Settlement[]
+  indexedEvents      IndexedEvent[]
+  escrowState        EscrowState?
+  disputes           Dispute[]
+
+  @@index([state, deadline])
+  @@index([initiatorId, createdAt])
+  @@index([executorId, createdAt])
+  @@index([contractId, onChainPactId])
+}
+
+model PactParticipant {
+  id        String          @id @default(cuid())
+  pactId    String
+  userId    String
+  role      ParticipantRole
+  joinedAt  DateTime        @default(now())
+  pact      Pact            @relation(fields: [pactId], references: [id], onDelete: Cascade)
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([pactId, userId, role])
+  @@index([userId, joinedAt])
+}
+
+model Milestone {
+  id            String       @id @default(cuid())
+  pactId        String
+  index         Int
+  amount        Decimal      @db.Decimal(38, 7)
+  deadline      DateTime
+  metadataUri   String?
+  completed     Boolean      @default(false)
+  paid          Boolean      @default(false)
+  completedAt   DateTime?
+  paidAt        DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  pact          Pact         @relation(fields: [pactId], references: [id], onDelete: Cascade)
+  submissions   Submission[]
+  settlements   Settlement[]
+
+  @@unique([pactId, index])
+  @@index([pactId, completed, paid])
+}
+
+model Submission {
+  id            String     @id @default(cuid())
+  pactId        String
+  milestoneId   String?
+  submitterId   String
+  ipfsHash      String?
+  metadataUri   String?
+  proofRef      String
+  onChainIndex  Int?
+  txHash        String?
+  submittedAt   DateTime   @default(now())
+  pact          Pact       @relation(fields: [pactId], references: [id], onDelete: Cascade)
+  milestone     Milestone? @relation(fields: [milestoneId], references: [id])
+  submitter     User       @relation(fields: [submitterId], references: [id])
+
+  @@index([pactId, submittedAt])
+  @@index([submitterId, submittedAt])
+  @@unique([pactId, onChainIndex])
+}
+
+model Settlement {
+  id            String           @id @default(cuid())
+  pactId        String
+  milestoneId   String?
+  beneficiaryId String?
+  type          SettlementType
+  status        SettlementStatus @default(PENDING)
+  amount        Decimal          @db.Decimal(38, 7)
+  tokenAddress  String
+  txHash        String?
+  ledger        Int?
+  failureReason String?
+  observedAt    DateTime         @default(now())
+  confirmedAt   DateTime?
+  pact          Pact             @relation(fields: [pactId], references: [id], onDelete: Cascade)
+  milestone     Milestone?       @relation(fields: [milestoneId], references: [id])
+  beneficiary   User?            @relation(fields: [beneficiaryId], references: [id])
+
+  @@index([pactId, observedAt])
+  @@index([status, observedAt])
+  @@index([txHash])
+}
+
+model IndexedEvent {
+  id             String   @id @default(cuid())
+  eventId        String   @unique
+  contractId     String
+  type           String
+  ledger         Int
+  txHash         String
+  topic          Json
+  payload        Json
+  normalized     Json
+  pactId         String?
+  processedAt    DateTime @default(now())
+  replayCount    Int      @default(0)
+  pact           Pact?    @relation(fields: [pactId], references: [id])
+
+  @@index([contractId, ledger])
+  @@index([type, processedAt])
+  @@index([pactId, processedAt])
+}
+
+model IndexerCursor {
+  id            String   @id @default(cuid())
+  contractId    String
+  name          String
+  cursor        String?
+  lastLedger    Int?
+  updatedAt     DateTime @updatedAt
+
+  @@unique([contractId, name])
+}
+
+model EscrowState {
+  id             String       @id @default(cuid())
+  pactId         String       @unique
+  status         EscrowStatus @default(LOCKED)
+  lockedAmount   Decimal      @db.Decimal(38, 7)
+  releasedAmount Decimal      @db.Decimal(38, 7) @default(0)
+  refundedAmount Decimal      @db.Decimal(38, 7) @default(0)
+  tokenAddress   String
+  lastTxHash     String?
+  lastCheckedAt  DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  pact           Pact         @relation(fields: [pactId], references: [id], onDelete: Cascade)
+
+  @@index([status, lastCheckedAt])
+}
+
+model Dispute {
+  id          String        @id @default(cuid())
+  pactId      String
+  openedById  String
+  evidenceUri String
+  status      DisputeStatus @default(OPEN)
+  openedAt    DateTime      @default(now())
+  resolvedAt  DateTime?
+  pact        Pact          @relation(fields: [pactId], references: [id], onDelete: Cascade)
+  openedBy    User          @relation(fields: [openedById], references: [id])
+
+  @@index([pactId, openedAt])
+  @@index([status, openedAt])
+}

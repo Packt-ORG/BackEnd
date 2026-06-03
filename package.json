@@ -1,0 +1,48 @@
+{
+  "name": "pakct-backend",
+  "version": "0.1.0",
+  "description": "Coordination, indexing, escrow monitoring, and API infrastructure for Pakct on Stellar.",
+  "main": "dist/src/server.js",
+  "type": "commonjs",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/src/server.js",
+    "worker:indexer": "tsx src/workers/indexer.worker.ts",
+    "worker:escrow": "tsx src/workers/escrow.worker.ts",
+    "worker:settlement": "tsx src/workers/settlement.worker.ts",
+    "worker:expired-pacts": "tsx src/workers/expiredPacts.worker.ts",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate dev",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@prisma/client": "^5.22.0",
+    "@stellar/stellar-sdk": "^13.1.0",
+    "bullmq": "^5.21.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.4.1",
+    "helmet": "^8.0.0",
+    "ioredis": "^5.4.1",
+    "pino": "^9.5.0",
+    "pino-http": "^10.3.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.10.2",
+    "@types/supertest": "^6.0.2",
+    "prisma": "^5.22.0",
+    "supertest": "^7.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
